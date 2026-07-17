@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>DebtFlow | ローン返済記録管理</title>
+    
+    <!-- PWA & iOS Safari Optimizations -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="DebtFlow">
+    <link rel="manifest" href="manifest.json">
+    <link class="apple-touch-icon" rel="apple-touch-icon" href="icon-192.jpg">
+    
+    <!-- Google Fonts: Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=Noto+Sans+JP:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome -->
+    
+    <!-- CSS -->
+    
+    <!-- Chart.js -->
+    
+
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- サイドバー/ナビゲーション (デスクトップ用) -->
+        <aside class="sidebar">
+            <div class="brand">
+                <div class="logo">
+                    <span style="font-size: 1.5rem; margin-right: 0.5rem;">📊</span>
+                </div>
+                <h1>DebtFlow</h1>
+            </div>
+            
+            <nav class="nav-menu">
+                <a href="#" class="nav-item active" data-tab="dashboard">
+                    🏠 <span>ダッシュボード</span>
+                </a>
+                <a href="#" class="nav-item" data-tab="loans">
+                    💳 <span>ローン一覧・登録</span>
+                </a>
+                <a href="#" class="nav-item" data-tab="repayments">
+                    📝 <span>返済実績入力・履歴</span>
+                </a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="data-actions">
+                    <button id="btn-export" class="btn btn-secondary btn-sm" title="データをJSONで出力">💾 エクスポート</button>
+                    <button id="btn-import-trigger" class="btn btn-secondary btn-sm" title="JSONからデータを復元">📂 インポート</button>
+                </div>
+                <div class="app-version">Version 1.0.0</div>
+            </div>
+        </aside>
+
+        <!-- メインコンテンツ -->
+        <main class="main-content">
+            <!-- ヘッダー -->
+            <header class="main-header">
+                <div class="header-title">
+                    <h2 id="page-title">ダッシュボード</h2>
+                    <p id="current-date"></p>
+                </div>
+            </header>
+
+            <!-- アラート・リマインダー表示エリア -->
+            <div id="alert-container" class="alert-container">
+                <!-- 動的にリマインダーカードが挿入される -->
+            </div>
+
+            <!-- タブ：ダッシュボード -->
+            <section id="tab-dashboard" class="tab-content active">
+                <!-- サマリーカード -->
+                <div class="summary-cards">
+                    <div class="card glass summary-card">
+                        <div class="card-icon balance" style="font-size: 1.8rem; display: flex; align-items: center; justify-content: center; line-height: 1;">💰</div>
+                        <div class="card-info">
+                            <h3>総借入残高</h3>
+                            <p id="total-remaining-balance" class="amount">¥0</p>
+                            <span class="subtext">登録ローン総額: <span id="total-loan-limit">¥0</span></span>
+                        </div>
+                    </div>
+
+                    <div class="card glass summary-card">
+                        <div class="card-icon scheduled" style="font-size: 1.8rem; display: flex; align-items: center; justify-content: center; line-height: 1;">📅</div>
+                        <div class="card-info">
+                            <h3>今月の返済予定</h3>
+                            <p id="monthly-scheduled-payment" class="amount">¥0</p>
+                            <span class="subtext">期限: <span id="next-payment-date-closest">-</span></span>
+                        </div>
+                    </div>
+
+                    <div class="card glass summary-card">
+                        <div class="card-icon actual" style="font-size: 1.8rem; display: flex; align-items: center; justify-content: center; line-height: 1;">✅</div>
+                        <div class="card-info">
+                            <h3>今月の返済実績</h3>
+                            <p id="monthly-actual-payment" class="amount">¥0</p>
+                            <span class="subtext">達成率: <span id="payment-progress-percent">0%</span></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- グラフ & 近日の予定 -->
+                <div class="dashboard-grid">
+                    <!-- 返済予定vs実績グラフ -->
+                    <div class="card glass chart-card">
+                        <div class="card-header">
+                            <h3>返済推移グラフ (月別)</h3>
+                            <div class="chart-legend">
+                                <span class="legend-item"><span class="dot scheduled"></span>予定</span>
+                                <span class="legend-item"><span class="dot actual"></span>実績</span>
+                            </div>
+                        </div>
+                        <div class="chart-wrapper">
+                            <div id="custom-chart-container"></div>
+                        </div>
+                    </div>
+
+                    <!-- 近日の返済予定リスト & 各種ツール -->
+                    <div class="upcoming-column">
+                        <!-- 近日の返済予定リスト -->
+                        <div class="card glass upcoming-card">
+                            <div class="card-header">
+                                <h3>直近の返済スケジュール</h3>
+                            </div>
+                            <div class="upcoming-list" id="upcoming-payment-list">
+                                <!-- JSで挿入 -->
+                                <div class="empty-state">
+                                    <i class="fa-solid fa-calendar-check"></i>
+                                    <p>予定されている返済はありません。</p>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- iPhone連携ガイド (PWA) -->
+                        <div class="card glass mobile-guide-card">
+                            <div class="card-header">
+                                <h3>iPhoneで使う (PWA)</h3>
+                            </div>
+                            <div class="mobile-guide-body">
+                                <div class="qr-container">
+                                    <img id="pwa-qr-code" src="" alt="iPhoneアクセス用QRコード" class="qr-code">
+                                </div>
+                                <div class="guide-steps">
+                                    <p class="form-help"><strong>簡単3ステップでアプリ化:</strong></p>
+                                    <ol class="step-list">
+                                        <li>iPhoneのカメラでQRコードを読み取る</li>
+                                        <li>Safariの下部にある<strong>共有ボタン</strong>をタップ</li>
+                                        <li>メニューから<strong>「ホーム画面に追加」</strong>を選択</li>
+                                    </ol>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- データ管理カード -->
+                        <div class="card glass backup-card">
+                            <div class="card-header">
+                                <h3>データバックアップ</h3>
+                            </div>
+                            <div class="backup-actions">
+                                <p class="form-help">ローン設定および返済実績データをJSON形式でエクスポートまたはインポートします。</p>
+                                <div class="backup-btn-group">
+                                    <button id="btn-export-dashboard" class="btn btn-secondary btn-sm">💾 エクスポート</button>
+                                    <button id="btn-import-dashboard-trigger" class="btn btn-secondary btn-sm">📂 インポート</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- タブ：ローン一覧・登録 -->
+            <section id="tab-loans" class="tab-content">
+                <div class="loans-grid">
+                    <!-- 新規ローン登録フォーム -->
+                    <div class="card glass form-card">
+                        <div class="card-header">
+                            <h3 id="form-loan-title">新規ローン登録</h3>
+                        </div>
+                        <form id="loan-form" class="app-form">
+                            <input type="hidden" id="loan-id">
+                            <div class="form-group">
+                                <label for="loan-name">ローン名 <span class="required">*</span></label>
+                                <input type="text" id="loan-name" required placeholder="例: 住宅ローン、マイカーローン">
+                            </div>
+                            
+                            <div class="form-group">
+                                <label for="loan-lender">借入先</label>
+                                <input type="text" id="loan-lender" placeholder="例: ○○銀行、クレジットカードA">
+                            </div>
+
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="loan-amount">借入総額 (元金・円) <span class="required">*</span></label>
+                                    <input type="number" id="loan-amount" required min="1" placeholder="例: 3000000">
+                                </div>
+                                <div class="form-group">
+                                    <label for="loan-interest-rate">年利 (%) <span class="required">*</span></label>
+                                    <input type="number" id="loan-interest-rate" required min="0" step="0.01" placeholder="例: 1.2">
+                                </div>
+                            </div>
+
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="loan-start-date">返済開始年月 <span class="required">*</span></label>
+                                    <input type="month" id="loan-start-date" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="loan-due-day">毎月の返済期限日 <span class="required">*</span></label>
+                                    <input type="number" id="loan-due-day" required min="1" max="31" placeholder="例: 27">
+                                    <small class="form-help">※月末支払いの場合は「31」を入力してください</small>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="loan-repayment-method">返済方式</label>
+                                <select id="loan-repayment-method">
+                                    <option value="principal-interest-equal">元利均等返済 (毎月の支払額[元金+利息]が一定)</option>
+                                    <option value="principal-equal">元金均等返済 (毎月の元金返済額が一定＋利息上乗せ)</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="loan-repayment-type">返済計画タイプ</label>
+                                <select id="loan-repayment-type">
+                                    <option value="fixed-payment">毎月の返済額を固定して入力する</option>
+                                    <option value="fixed-term">返済月数から自動計算する</option>
+                                    <option value="fixed-end-date">返済終了年月から自動計算する</option>
+                                </select>
+                            </div>
+
+                            <!-- タイプによって表示切り替え -->
+                            <div class="form-group" id="group-fixed-payment">
+                                <label for="loan-monthly-payment">毎月の基本返済額 (円) <span class="required">*</span></label>
+                                <input type="number" id="loan-monthly-payment" min="1" placeholder="例: 50000">
+                            </div>
+
+                            <div class="form-group" id="group-fixed-term" style="display: none;">
+                                <label for="loan-term-months">返済期間 (月数) <span class="required">*</span></label>
+                                <input type="number" id="loan-term-months" min="1" placeholder="例: 360 (35年の場合)">
+                            </div>
+
+                            <div class="form-group" id="group-fixed-end-date" style="display: none;">
+                                <label for="loan-end-date">返済終了年月 <span class="required">*</span></label>
+                                <input type="month" id="loan-end-date">
+                            </div>
+
+                            <div class="form-actions">
+                                <button type="button" id="btn-cancel-loan" class="btn btn-secondary">キャンセル</button>
+                                <button type="submit" class="btn btn-primary">保存する</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- 登録済みローン一覧 -->
+                    <div class="card glass list-card">
+                        <div class="card-header">
+                            <h3>登録済みローン一覧</h3>
+                        </div>
+                        <div class="loans-list" id="active-loans-list">
+                            <!-- JSで挿入 -->
+                            <div class="empty-state">
+                                <i class="fa-solid fa-credit-card"></i>
+                                <p>登録されたローンはありません。</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- タブ：返済実績入力・履歴 -->
+            <section id="tab-repayments" class="tab-content">
+                <div class="repayments-grid">
+                    <!-- 返済実績入力フォーム -->
+                    <div class="card glass form-card">
+                        <div class="card-header">
+                            <h3>返済実績の記録</h3>
+                        </div>
+                        <form id="repayment-form" class="app-form">
+                            <div class="form-group">
+                                <label for="rep-loan-id">対象ローン <span class="required">*</span></label>
+                                <select id="rep-loan-id" required>
+                                    <option value="">ローンを選択してください</option>
+                                    <!-- JSで挿入 -->
+                                </select>
+                            </div>
+
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label for="rep-year-month">返済対象年月 <span class="required">*</span></label>
+                                    <input type="month" id="rep-year-month" required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="rep-date">実際の支払日 <span class="required">*</span></label>
+                                    <input type="date" id="rep-date" required>
+                                </div>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="rep-amount">実際の返済額 (元利合計・円) <span class="required">*</span></label>
+                                <input type="number" id="rep-amount" required min="1" placeholder="例: 55000">
+                                <small class="form-help" id="rep-amount-hint"></small>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="rep-notes">メモ</label>
+                                <input type="text" id="rep-notes" placeholder="例: ボーナス払い合算、臨時増額など">
+                            </div>
+
+                            <div class="form-actions">
+                                <button type="submit" class="btn btn-primary">記録する</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- 過去の返済履歴 -->
+                    <div class="card glass list-card">
+                        <div class="card-header">
+                            <h3>最近の返済履歴</h3>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="app-table">
+                                <thead>
+                                    <tr>
+                                        <th>返済日</th>
+                                        <th>ローン名</th>
+                                        <th>対象月</th>
+                                        <th>返済額 (内訳)</th>
+                                        <th>メモ</th>
+                                        <th>操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="repayment-history-tbody">
+                                    <!-- JSで挿入 -->
+                                    <tr>
+                                        <td colspan="6" class="text-center empty-row">
+                                            返済実績の記録はまだありません。
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+        
+        <!-- モバイル用ボトムナビゲーションバー -->
+        <nav class="bottom-nav">
+            <a href="#" class="nav-item active" data-tab="dashboard">
+                🏠 <span>ホーム</span>
+            </a>
+            <a href="#" class="nav-item" data-tab="loans">
+                💳 <span>ローン管理</span>
+            </a>
+            <a href="#" class="nav-item" data-tab="repayments">
+                📝 <span>返済記録</span>
+            </a>
+        </nav>
+    </div>
+
+    <!-- アラート通知トースト -->
+    <div id="toast-container" class="toast-container"></div>
+    <input type="file" id="import-file-dashboard" accept=".json" style="display: none;">
+
+    
+    
+
+    <script src="app.js"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./service-worker.js')
+                    .then((reg) => console.log('Service Worker registered', reg))
+                    .catch((err) => console.error('Service Worker registration failed', err));
+            });
+        }
+    </script>
+</body>
+</html>
